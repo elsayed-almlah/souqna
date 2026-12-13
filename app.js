@@ -486,7 +486,9 @@
       : '<div class="empty">' + icon(i.category, 'ico-xl') + '</div>';
     const isFav = FAVS.indexOf(i.id) !== -1;
     const phone = i.phone || '';
-    const wa = phone ? waLink(phone, 'السلام عليكم، بخصوص إعلانك «' + i.title + '» على ' + C.appName) : '';
+    /* رسالة واتساب جاهزة فيها اسم الإعلان ولينكه (فكرة من Claude) */
+    const listingUrl = location.href.split('#')[0] + '#/listing/' + i.id;
+    const wa = phone ? waLink(phone, 'السلام عليكم، بخصوص إعلانك «' + i.title + '» على ' + C.appName + ':\n' + listingUrl) : '';
 
     app.innerHTML =
       '<a class="back" href="#/">→ رجوع للسوق</a>' +
