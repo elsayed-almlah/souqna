@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="سوقنا">
-  <rect width="512" height="512" rx="112" fill="#0B6E4F"/>
-  <path d="M104 196h304l-34-58a28 28 0 0 0-24-14H162a28 28 0 0 0-24 14z" fill="#F59E0B"/>
+  <rect width="512" height="512" rx="112" fill="#14110E"/>
+  <path d="M104 196h304l-34-58a28 28 0 0 0-24-14H162a28 28 0 0 0-24 14z" fill="#D9B45B"/>
   <circle cx="150" cy="222" r="30" fill="#ffffff" opacity=".92"/>
   <circle cx="256" cy="222" r="30" fill="#ffffff" opacity=".92"/>
   <circle cx="362" cy="222" r="30" fill="#ffffff" opacity=".92"/>
