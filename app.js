@@ -3,7 +3,8 @@
   'use strict';
 
   const C = window.SOUQ_CONFIG;
-  const db = window.SouqDB.create(C);
+  let db = window.SouqDB.create(C);
+  let dbFallback = false;
   const app = document.getElementById('app');
   const toastEl = document.getElementById('toast');
   let FAVS = [];
@@ -95,9 +96,13 @@
   }
 
   function noteLocal() {
+    if (dbFallback) {
+      return '<div class="note"><span class="note-ico">' + icon('info') + '</span><div><b>مفيش اتصال بقاعدة البيانات دلوقتي.</b> ' +
+        'اللي شايفه محفوظ على التليفون ده، وأي إعلان تنشره هنا مش هيظهر لغيره لحد ما النت يرجع.</div></div>';
+    }
     if (db.mode !== 'local') return '';
     return '<div class="note"><span class="note-ico">' + icon('info') + '</span><div><b>إعلاناتك محفوظة على التليفون ده.</b> ' +
-      'أي حد تاني يفتح التطبيق مش هيشوفها. التخزين المشترك لسه متوصلش.</div></div>';
+      'أي حد تاني يفتح التطبيق مش هيشوفها.</div></div>';
   }
 
   function emptyState(icn, title, text, ctaHref, ctaLabel) {
@@ -546,6 +551,11 @@
       if (root === 'mine') return await renderMine();
       location.hash = '#/';
     } catch (e) {
+      if (db.mode === 'firestore' && !dbFallback) {
+        dbFallback = true;
+        db = window.SouqDB.create({ dataMode: 'local', categories: C.categories });
+        return await route();
+      }
       app.innerHTML = '<div class="empty-state"><div class="big">' + icon('warn') + '</div><h3>حصلت مشكلة</h3><p>' +
         esc(e && e.message ? e.message : 'حاول تاني') + '</p><a class="btn primary" href="#/">ارجع للسوق</a></div>';
     }
