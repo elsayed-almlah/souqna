@@ -361,3 +361,54 @@ body { background: var(--bg); color: var(--ink); }
 .section-head a, .link { color: var(--green); }
 .searchbar .go { color: #17130C; }
 .card .price, .row .price, .detail-price, .cart-total b { color: var(--green-dark); }
+
+
+/* ---------- تظبيط الشريط السفلي ---------- */
+.tabbar {
+  grid-template-columns: repeat(5, 1fr);
+  align-items: end;
+  padding: 14px 4px calc(8px + var(--safe-b));
+  overflow: visible;
+}
+.tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  min-height: 42px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1;
+}
+.tab .ico { width: 22px; height: 22px; }
+.tab i { font-size: 11px; line-height: 1.2; white-space: nowrap; }
+.tab-add { justify-content: flex-end; }
+.tab-add .fab {
+  position: absolute;
+  top: -26px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0 0 2px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #17130C;
+  display: grid;
+  place-items: center;
+  font-size: 27px;
+  line-height: 1;
+  box-shadow: 0 6px 16px rgba(217, 180, 91, .30);
+}
+.tab-add i { margin-top: 0; }
+
+/* ---------- أمان شريط إيماءات الأندرويد ---------- */
+body { padding-bottom: calc(76px + var(--safe-b)); }
+.no-tabbar { padding-bottom: calc(104px + var(--safe-b)); }
+.sticky-actions {
+  padding: 10px 12px calc(14px + var(--safe-b));
+}
+.toast { bottom: calc(92px + var(--safe-b)); }
