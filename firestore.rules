@@ -1,0 +1,24 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /listings/{listingId} {
+      // أي حد يقرأ الإعلانات (السوق مفتوح للناس)
+      allow read: if true;
+
+      // النشر: لازم يكون داخل بتسجيل زائر، والمالك هو نفسه، وبيانات معقولة
+      allow create: if request.auth != null
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 140
+        && request.resource.data.images.size() <= 4;
+
+      // التعديل والمسح لصاحب الإعلان بس
+      allow update: if request.auth != null
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if request.auth != null
+        && resource.data.ownerUid == request.auth.uid;
+    }
+  }
+}
