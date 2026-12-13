@@ -296,7 +296,6 @@
               value: { stringValue: uid }
             }
           },
-          orderBy: [{ field: { fieldPath: orderField }, direction: dir || 'DESCENDING' }],
           limit: 100
         }
       };
@@ -349,7 +348,8 @@
       },
       async chats() {
         const s = await auth();
-        return await runQuery('', 'chats', 'participants', s.uid, 'lastAt', 'DESCENDING');
+        const list = await runQuery('', 'chats', 'participants', s.uid);
+        return list.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
       },
       async chatGet(id) {
         try { return decPlain(await req(chatsBase + '/' + encodeURIComponent(id))); } catch (e) { return null; }
