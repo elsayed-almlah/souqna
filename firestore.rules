@@ -7,6 +7,7 @@ service cloud.firestore {
 
       // النشر: لازم يكون داخل بتسجيل زائر، والمالك هو نفسه، وبيانات معقولة
       allow create: if request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
@@ -15,9 +16,11 @@ service cloud.firestore {
 
       // التعديل والمسح لصاحب الإعلان بس
       allow update: if request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
         && resource.data.ownerUid == request.auth.uid
         && request.resource.data.ownerUid == request.auth.uid;
       allow delete: if request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
         && resource.data.ownerUid == request.auth.uid;
     }
   }
