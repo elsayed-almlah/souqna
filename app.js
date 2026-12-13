@@ -197,8 +197,15 @@
 
   /* ---------- تسجيل الدخول ---------- */
   const isGuest = () => !ME || ME.isAnonymous;
-  const myName = () => (ME && !ME.isAnonymous && ME.displayName) || '';
-  const myPhoto = () => (ME && !ME.isAnonymous && ME.photoURL) || '';
+  function providerField(field) {
+    if (!ME || ME.isAnonymous) return '';
+    if (ME[field]) return ME[field];
+    const pd = ME.providerData || [];
+    for (let i = 0; i < pd.length; i++) { if (pd[i] && pd[i][field]) return pd[i][field]; }
+    return '';
+  }
+  const myName = () => providerField('displayName');
+  const myPhoto = () => providerField('photoURL');
 
   function renderAuthBar() {
     const b = document.getElementById('authBtn');
