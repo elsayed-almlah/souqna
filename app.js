@@ -9,6 +9,7 @@
   const toastEl = document.getElementById('toast');
   let FAVS = [];
   let lastSaved = null;   // آخر إعلان اتحفظ، عشان صفحته تفتح على طول من غير انتظار
+  let CART = [];          // ids الإعلانات اللي في السلة
 
   /* ---------- أيقونات SVG (مش معتمدة على إيموجي التليفون) ---------- */
   const ICONS = {
@@ -141,16 +142,56 @@
         '<a class="btn sm" href="#/edit/' + esc(i.id) + '">تعديل</a>' +
         '<button class="btn sm danger" data-del="' + esc(i.id) + '" type="button">امسح</button>' +
         '</div>'
-      : '<div class="actions"><button class="btn sm fav-btn-row' + on + '" data-fav="' + esc(i.id) + '" type="button">' +
-        (FAVS.indexOf(i.id) !== -1 ? '♥ في المفضلة' : '♡ ضيف للمفضلة') + '</button></div>';
+      : '<div class="actions">' +
+        '<button class="btn sm fav-btn-row' + on + '" data-fav="' + esc(i.id) + '" type="button">' +
+        (FAVS.indexOf(i.id) !== -1 ? '♥ في المفضلة' : '♡ ضيف للمفضلة') + '</button>' +
+        '<button class="btn sm cart-btn' + (CART.indexOf(i.id) !== -1 ? ' primary' : '') + '" data-cart="' + esc(i.id) + '" type="button">' +
+        (CART.indexOf(i.id) !== -1 ? 'في السلة ✓' : 'ضيف للسلة') + '</button></div>';
     return '<div class="row">' +
       '<a class="thumb" href="#/listing/' + esc(i.id) + '">' + img + '</a>' +
       '<div class="body">' +
       '<a class="price" href="#/listing/' + esc(i.id) + '">' + esc(money(i.price)) + '</a>' +
       '<a class="title" href="#/listing/' + esc(i.id) + '">' + esc(i.title) + '</a>' +
-      '<div class="meta">' + esc(placeOf(i)) + ' · ' + esc(timeAgo(i.createdAt)) + '</div>' +
+      '<div class="meta">' + esc(placeOf(i)) + ' · ' + esc(timeAgo(i.createdAt)) + ' · ' + esc(sellerNameOf(i)) + '</div>' +
       actions +
       '</div></div>';
+  }
+
+  /* ---------- السلة ---------- */
+  const CART_KEY = 'souq:cart:v1';
+  function loadCart() {
+    try { const a = JSON.parse(localStorage.getItem(CART_KEY) || '[]'); CART = Array.isArray(a) ? a : []; }
+    catch (e) { CART = []; }
+    updateCartBadge();
+  }
+  function saveCart() {
+    try { localStorage.setItem(CART_KEY, JSON.stringify(CART)); } catch (e) {}
+    updateCartBadge();
+  }
+  function updateCartBadge() {
+    const b = document.getElementById('cartCount');
+    if (!b) return;
+    b.textContent = CART.length;
+    b.style.display = CART.length ? 'grid' : 'none';
+  }
+  function toggleCart(id) {
+    const at = CART.indexOf(id);
+    if (at === -1) { CART.push(id); toast('اتضاف للسلة'); }
+    else { CART.splice(at, 1); toast('اتشال من السلة'); }
+    saveCart();
+    document.querySelectorAll('[data-cart="' + id + '"]').forEach((b) => {
+      const on = CART.indexOf(id) !== -1;
+      b.classList.toggle('primary', on);
+      b.textContent = on ? 'في السلة ✓' : 'ضيف للسلة';
+    });
+  }
+
+  /* ---------- البايع / التاجر ---------- */
+  const sellerNameOf = (i) => i.storeName || i.sellerName || 'بايع';
+  const sellerKeyOf = (i) => i.ownerUid || ('phone:' + (i.phone || i.id));
+  function sellerInitial(i) {
+    const n = sellerNameOf(i).trim();
+    return n ? n.slice(0, 1) : '؟';
   }
 
   /* ---------- الرئيسية ---------- */
@@ -173,6 +214,7 @@
         '<div class="section-head"><h2>الأقسام</h2><a href="#/search">كل الأقسام</a></div>' +
         '<div class="cats">' + cats + '</div>' +
       '</div>' +
+      storesSection(latest) +
       '<div class="section">' +
         '<div class="section-head"><h2>أحدث الإعلانات</h2>' + (latest.length > 8 ? '<a href="#/search">شوف الكل</a>' : '') + '</div>' +
         (latest.length
@@ -287,12 +329,14 @@
       '</div>' +
       (i.desc ? '<div class="panel"><h3>التفاصيل</h3><div class="desc">' + esc(i.desc) + '</div></div>' : '') +
       '<div class="panel">' +
-        '<div class="seller"><div class="avatar">' + esc((i.phone || '؟').slice(-2)) + '</div>' +
-          '<div><b>البايع</b><div class="meta">' + esc(phone || 'من غير رقم') + '</div></div>' +
-        '</div>' +
+        '<a class="seller" href="#/seller/' + encodeURIComponent(sellerKeyOf(i)) + '">' +
+          '<div class="avatar">' + esc(sellerInitial(i)) + '</div>' +
+          '<div><b>' + esc(sellerNameOf(i)) + '</b><div class="meta">' + esc(phone || 'من غير رقم') + ' · شوف إعلاناته ←</div></div>' +
+        '</a>' +
         '<div class="hr"></div>' +
         '<div class="actions" style="display:flex;gap:8px;flex-wrap:wrap">' +
           '<button class="btn sm' + (isFav ? ' primary' : '') + '" id="favToggle" type="button">' + (isFav ? '♥ في المفضلة' : '♡ ضيف للمفضلة') + '</button>' +
+          '<button class="btn sm' + (CART.indexOf(i.id) !== -1 ? ' primary' : '') + '" id="cartToggle" type="button">' + (CART.indexOf(i.id) !== -1 ? 'في السلة ✓' : 'ضيف للسلة') + '</button>' +
           '<button class="btn sm" id="shareListing" type="button">شارك الإعلان</button>' +
           (i.owner === 'me'
             ? '<a class="btn sm" href="#/edit/' + esc(i.id) + '">تعديل</a><button class="btn sm danger" id="delListing" type="button">امسح الإعلان</button>'
@@ -311,6 +355,13 @@
       const now = await toggleFav(i.id);
       favBtn.textContent = now ? '♥ في المفضلة' : '♡ ضيف للمفضلة';
       favBtn.classList.toggle('primary', now);
+    });
+
+    const cartBtn = document.getElementById('cartToggle');
+    if (cartBtn) cartBtn.addEventListener('click', () => {
+      toggleCart(i.id);
+      cartBtn.textContent = CART.indexOf(i.id) !== -1 ? 'في السلة ✓' : 'ضيف للسلة';
+      cartBtn.classList.toggle('primary', CART.indexOf(i.id) !== -1);
     });
 
     const sh = document.getElementById('shareListing');
@@ -342,7 +393,7 @@
       item = await db.get(editId);
       if (!item) { app.innerHTML = emptyState('sad', 'الإعلان مش موجود', '', '#/mine', 'إعلاناتي'); return; }
     }
-    const v = item || { title: '', desc: '', price: '', category: '', city: '', area: '', phone: lastPhone(), whatsapp: true, images: [] };
+    const v = item || { title: '', desc: '', price: '', category: '', city: '', area: '', phone: lastPhone(), whatsapp: true, images: [], sellerName: lastName(), isMerchant: false, storeName: '' };
     let images = (v.images || []).slice();
 
     const catOpts = '<option value="">اختار القسم</option>' + C.categories.map((c) =>
@@ -384,6 +435,13 @@
           '<input class="input" id="f-phone" name="phone" type="tel" inputmode="tel" value="' + esc(v.phone) + '" placeholder="01xxxxxxxxx"></div>' +
         '<label class="check"><input type="checkbox" id="f-wa" name="whatsapp"' + (v.whatsapp ? ' checked' : '') + '> واتساب متاح على نفس الرقم</label>' +
 
+        '<div class="field-box"><label for="f-seller">اسمك *</label>' +
+          '<input class="input" id="f-seller" name="sellerName" maxlength="40" value="' + esc(v.sellerName || '') + '" placeholder="الاسم اللي هيظهر للناس"></div>' +
+        '<label class="check"><input type="checkbox" id="f-merchant" name="isMerchant"' + (v.isMerchant ? ' checked' : '') + '> أنا تاجر أو صاحب محل/خدمة</label>' +
+        '<div class="field-box" id="storeBox"' + (v.isMerchant ? '' : ' style="display:none"') + '>' +
+          '<label for="f-store">اسم المحل أو النشاط</label>' +
+          '<input class="input" id="f-store" name="storeName" maxlength="50" value="' + esc(v.storeName || '') + '" placeholder="مثال: ورشة النور للنجارة"></div>' +
+
         '<button class="btn primary block" type="submit" id="saveBtn">' + (editId ? 'احفظ التعديل' : 'انشر الإعلان') + '</button>' +
       '</form>';
 
@@ -421,6 +479,12 @@
       }
     });
 
+    const merch = document.getElementById('f-merchant');
+    const storeBox = document.getElementById('storeBox');
+    if (merch) merch.addEventListener('change', () => {
+      storeBox.style.display = merch.checked ? '' : 'none';
+    });
+
     const form = document.getElementById('listingForm');
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -433,6 +497,11 @@
       if (!category) return toast('اختار القسم');
       if (!city) return toast('اختار المحافظة');
       if (phone.length < 10) return toast('اكتب رقم موبايل صحيح');
+      const sellerName = String(f.get('sellerName') || '').trim();
+      if (sellerName.length < 2) return toast('اكتب اسمك اللي هيظهر للناس');
+      const isMerchant = !!f.get('isMerchant');
+      const storeName = String(f.get('storeName') || '').trim();
+      if (isMerchant && storeName.length < 2) return toast('اكتب اسم المحل أو النشاط');
 
       const payload = {
         title, category, city,
@@ -441,6 +510,7 @@
         price: String(f.get('price') || '').trim() === '' ? null : Number(f.get('price')),
         phone,
         whatsapp: !!f.get('whatsapp'),
+        sellerName, isMerchant, storeName,
         images
       };
       const btn = document.getElementById('saveBtn');
@@ -451,6 +521,7 @@
         if (editId) saved = await db.update(editId, payload);
         else saved = await db.create(payload);
         saveLastPhone(phone);
+        saveLastName(sellerName);
         lastSaved = saved;
         toast(editId ? 'التعديل اتحفظ' : 'إعلانك اتنشر');
         location.hash = '#/listing/' + saved.id;
@@ -490,6 +561,137 @@
   }
   function saveLastPhone(p) {
     try { localStorage.setItem('souq:lastPhone', p); } catch (e) {}
+  }
+  function lastName() {
+    try { return localStorage.getItem('souq:lastName') || ''; } catch (e) { return ''; }
+  }
+  function saveLastName(n) {
+    try { localStorage.setItem('souq:lastName', n); } catch (e) {}
+  }
+
+  /* ---------- التجار والبايعين ---------- */
+  function groupBySeller(items) {
+    const map = new Map();
+    items.forEach((i) => {
+      const k = sellerKeyOf(i);
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(i);
+    });
+    return map;
+  }
+
+  function storeCard(st) {
+    const name = st.name || 'بايع';
+    return '<a class="store-card" href="#/seller/' + encodeURIComponent(st.key) + '">' +
+      '<div class="avatar">' + esc(name.trim().slice(0, 1) || '؟') + '</div>' +
+      '<div class="store-info"><b>' + esc(name) + '</b><span>' + st.count + ' إعلان</span></div>' +
+      '</a>';
+  }
+
+  function storesSection(items) {
+    const stores = [];
+    groupBySeller(items).forEach((list, key) => {
+      if (list.some((i) => i.isMerchant) || list.length >= 2) {
+        stores.push({ key: key, name: list[0].storeName || list[0].sellerName || 'بايع', count: list.length });
+      }
+    });
+    if (!stores.length) return '';
+    return '<div class="section">' +
+      '<div class="section-head"><h2>تجار وخدمات</h2><a href="#/stores">شوف الكل</a></div>' +
+      '<div class="store-row">' + stores.slice(0, 6).map(storeCard).join('') + '</div></div>';
+  }
+
+  async function renderStores() {
+    app.innerHTML = '<div class="loading">بنجيب التجار…</div>';
+    const all = await db.list({});
+    const stores = [];
+    groupBySeller(all).forEach((list, key) => {
+      stores.push({
+        key: key,
+        name: list[0].storeName || list[0].sellerName || 'بايع',
+        count: list.length,
+        merchant: list.some((i) => i.isMerchant)
+      });
+    });
+    stores.sort((a, b) => (b.merchant ? 1 : 0) - (a.merchant ? 1 : 0) || b.count - a.count);
+    app.innerHTML = '<a class="back" href="#/">→ رجوع للسوق</a>' +
+      '<div class="section-head"><h2>تجار وخدمات</h2><span class="chip">' + stores.length + '</span></div>' +
+      (stores.length
+        ? '<div class="store-grid">' + stores.map(storeCard).join('') + '</div>'
+        : emptyState('box', 'مفيش تجار لسه', 'أول واحد ينشر إعلاناته هيظهر هنا.', '#/new', 'انشر إعلان'));
+  }
+
+  async function renderSeller(key) {
+    app.innerHTML = '<div class="loading">بنجيب إعلانات البايع…</div>';
+    const all = await db.list({});
+    const items = all.filter((i) => sellerKeyOf(i) === key);
+    if (!items.length) {
+      app.innerHTML = '<a class="back" href="#/">→ رجوع للسوق</a>' +
+        emptyState('sad', 'مفيش إعلانات', 'يمكن الإعلانات اتمسحت أو اللينك قديم.', '#/', 'ارجع للسوق');
+      return;
+    }
+    const name = items[0].storeName || items[0].sellerName || 'بايع';
+    const merchant = items.some((i) => i.isMerchant);
+    const phone = (items.find((i) => i.phone) || {}).phone || '';
+    const places = Array.from(new Set(items.map((i) => i.city).filter(Boolean))).slice(0, 3).join(' · ');
+    app.innerHTML = '<a class="back" href="#/">→ رجوع للسوق</a>' +
+      '<div class="panel seller-head">' +
+        '<div class="avatar lg">' + esc(name.trim().slice(0, 1) || '؟') + '</div>' +
+        '<div><b>' + esc(name) + '</b><div class="meta">' + (merchant ? 'تاجر · ' : '') +
+          items.length + ' إعلان' + (places ? ' · ' + esc(places) : '') + '</div></div>' +
+      '</div>' +
+      (phone
+        ? '<div class="seller-actions">' +
+            '<a class="btn primary" href="tel:+' + esc(intlPhone(phone)) + '">اتصل</a>' +
+            (items.some((i) => i.whatsapp)
+              ? '<a class="btn wa" href="' + waLink(phone, 'السلام عليكم، بخصوص إعلاناتك على ' + C.appName) + '" target="_blank" rel="noopener">واتساب</a>'
+              : '') +
+          '</div>'
+        : '') +
+      '<div class="section-head" style="margin-top:16px"><h2>إعلاناته</h2></div>' +
+      '<div class="grid">' + items.map(cardHTML).join('') + '</div>';
+  }
+
+  /* ---------- السلة ---------- */
+  async function renderCart() {
+    app.innerHTML = '<div class="loading">بنجهّز السلة…</div>';
+    const all = await db.list({});
+    const items = CART.map((id) => all.find((i) => i.id === id)).filter(Boolean);
+    if (items.length !== CART.length) { CART = items.map((i) => i.id); saveCart(); }
+    if (!items.length) {
+      app.innerHTML = '<a class="back" href="#/">→ رجوع للسوق</a>' +
+        emptyState('cart', 'السلة فاضية', 'ضيف إعلانات للسلة وارجع كمّلها في أي وقت.', '#/', 'اتفرج على السوق');
+      return;
+    }
+    let total = 0;
+    let html = '';
+    groupBySeller(items).forEach((list, key) => {
+      const sellerName = list[0].storeName || list[0].sellerName || 'بايع';
+      const gTotal = list.reduce((sum, i) => sum + (i.price || 0), 0);
+      total += gTotal;
+      const phone = (list.find((i) => i.phone) || {}).phone || '';
+      const msg = 'السلام عليكم، عايز أطلب من ' + C.appName + ':\n' +
+        list.map((i) => '• ' + i.title + ' — ' + money(i.price)).join('\n') +
+        '\nالإجمالي: ' + money(gTotal);
+      html += '<div class="panel cart-group">' +
+        '<div class="cart-seller"><b>' + esc(sellerName) + '</b>' +
+          '<a class="link" href="#/seller/' + encodeURIComponent(key) + '">كل إعلاناته</a></div>' +
+        list.map((i) => '<div class="cart-item">' +
+          '<div class="thumb">' + (i.images && i.images[0] ? '<img src="' + i.images[0] + '" alt="">' : icon(i.category)) + '</div>' +
+          '<div class="ci-body"><a href="#/listing/' + esc(i.id) + '">' + esc(i.title) + '</a><span>' + esc(money(i.price)) + '</span></div>' +
+          '<button class="ci-del" data-uncart="' + esc(i.id) + '" type="button" aria-label="شيل من السلة">✕</button>' +
+          '</div>').join('') +
+        '<div class="cart-total"><span>إجمالي ' + esc(sellerName) + '</span><b>' + esc(money(gTotal)) + '</b></div>' +
+        (phone ? '<a class="btn wa block" href="' + waLink(phone, msg) + '" target="_blank" rel="noopener">ابعت الطلب للبايع على واتساب</a>' : '') +
+        '</div>';
+    });
+    app.innerHTML = '<a class="back" href="#/">→ رجوع للسوق</a>' +
+      '<div class="section-head"><h2>السلة</h2><span class="chip">' + items.length + '</span></div>' +
+      html +
+      '<div class="panel cart-summary">' +
+        '<div class="cart-total"><span>الإجمالي كله</span><b>' + esc(money(total)) + '</b></div>' +
+        '<p class="hint">الطلب بيتبعت للبايع على واتساب، والاتفاق والدفع بينكم على طول. التطبيق مش بياخد فلوس ومش بيحجز حاجة.</p>' +
+      '</div>';
   }
 
   /* ---------- المفضلة ---------- */
@@ -549,6 +751,9 @@
       if (root === 'edit' && parts[1]) return await renderForm(parts[1]);
       if (root === 'favs') return await renderFavs();
       if (root === 'mine') return await renderMine();
+      if (root === 'cart') return await renderCart();
+      if (root === 'stores') return await renderStores();
+      if (root === 'seller' && parts[1]) return await renderSeller(decodeURIComponent(parts[1]));
       location.hash = '#/';
     } catch (e) {
       if (db.mode === 'firestore' && !dbFallback) {
@@ -574,6 +779,20 @@
       }
       return;
     }
+    const uncart = e.target.closest('[data-uncart]');
+    if (uncart) {
+      e.preventDefault();
+      toggleCart(uncart.dataset.uncart);
+      route();
+      return;
+    }
+    const addcart = e.target.closest('[data-cart]');
+    if (addcart) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleCart(addcart.dataset.cart);
+      return;
+    }
     const del = e.target.closest('[data-del]');
     if (del) {
       e.preventDefault();
@@ -585,6 +804,9 @@
   });
 
   window.addEventListener('hashchange', route);
+
+  const cartBtnTop = document.getElementById('cartBtn');
+  if (cartBtnTop) cartBtnTop.addEventListener('click', () => { location.hash = '#/cart'; });
 
   document.getElementById('shareAppBtn').addEventListener('click', async () => {
     const url = location.href.split('#')[0];
@@ -608,6 +830,7 @@
     document.getElementById('brandTag').textContent = C.tagline;
     document.title = C.appName + ' — ' + C.tagline;
     try { FAVS = await db.favs(); } catch (e) { FAVS = []; }
+    loadCart();
     await route();
   })();
 })();
