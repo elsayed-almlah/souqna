@@ -427,3 +427,38 @@ body { padding-bottom: calc(76px + var(--safe-b)); }
 .login-panel .hint { font-size: 12.5px; color: var(--ink-2); line-height: 1.6; margin: 0 0 14px; }
 .account-head { display: flex; align-items: center; gap: 12px; }
 .account-head .avatar.lg { object-fit: cover; border-radius: 50%; }
+
+/* ---------- إضافات: زر النشر في الشريط، مسار التنقل، حفظ البحث ---------- */
+.appbar .new-btn {
+  background: var(--green); border-color: var(--green); color: #17130C;
+  width: 36px; height: 36px; flex: 0 0 36px; display: grid; place-items: center;
+}
+.appbar .new-btn .ico { width: 19px; height: 19px; }
+.crumbs {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 10px 16px 0; font-size: 12.5px; color: var(--muted);
+}
+.crumbs a { color: var(--muted); text-decoration: none; }
+.crumbs a:last-child { color: var(--green); font-weight: 700; }
+.crumbs span { opacity: .5; }
+.save-search {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--card); border: 1px solid var(--line); color: var(--ink);
+  border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 700;
+  font-family: inherit; cursor: pointer;
+}
+.save-search.on { background: var(--green); border-color: var(--green); color: #17130C; }
+.save-search .ico { width: 15px; height: 15px; }
+.link-btn {
+  background: none; border: 0; color: var(--green); font-family: inherit;
+  font-size: 13px; font-weight: 700; cursor: pointer; padding: 0;
+}
+.saved-list { display: grid; gap: 8px; }
+.saved-search {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  padding: 12px 14px; color: var(--ink); text-decoration: none; font-size: 14px;
+}
+.saved-search .ico { color: var(--green); flex: 0 0 auto; }
+.saved-search span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-search b { color: var(--muted); font-weight: 400; }
