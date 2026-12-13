@@ -10,6 +10,7 @@
   let FAVS = [];
   let lastSaved = null;   // آخر إعلان اتحفظ، عشان صفحته تفتح على طول من غير انتظار
   let CART = [];          // ids الإعلانات اللي في السلة
+  let ME = null;          // حساب فايربيز الحالي (زائر أو جوجل)
 
   /* ---------- أيقونات SVG (مش معتمدة على إيموجي التليفون) ---------- */
   const ICONS = {
@@ -194,6 +195,83 @@
     return n ? n.slice(0, 1) : '؟';
   }
 
+  /* ---------- تسجيل الدخول ---------- */
+  const isGuest = () => !ME || ME.isAnonymous;
+  const myName = () => (ME && !ME.isAnonymous && ME.displayName) || '';
+  const myPhoto = () => (ME && !ME.isAnonymous && ME.photoURL) || '';
+
+  function renderAuthBar() {
+    const b = document.getElementById('authBtn');
+    if (!b) return;
+    if (!isGuest()) {
+      b.classList.add('signed');
+      b.innerHTML = myPhoto()
+        ? '<img src="' + esc(myPhoto()) + '" alt="">'
+        : esc((myName() || 'حسابي').trim().slice(0, 1));
+      b.onclick = () => { location.hash = '#/account'; };
+    } else {
+      b.classList.remove('signed');
+      b.textContent = 'دخول';
+      b.onclick = () => doSignIn();
+    }
+  }
+
+  async function doSignIn() {
+    toast('بنجهّز تسجيل الدخول…');
+    try {
+      ME = await window.SouqAuth.signInWithGoogle();
+      renderAuthBar();
+      toast('أهلاً ' + (ME.displayName || 'بيك'));
+      if (location.hash.indexOf('#/account') === -1) location.hash = '#/account';
+      route();
+    } catch (e) {
+      const code = (e && e.code) || '';
+      if (code === 'auth/popup-blocked') toast('المتصفح منع نافذة الدخول. جرّب تاني.');
+      else if (code === 'auth/cancelled-popup-request' || code === 'auth/popup-closed-by-user') toast('الدخول اتلغى');
+      else toast('تسجيل الدخول مكملش. جرّب تاني.');
+    }
+  }
+
+  function loginPrompt(what) {
+    return '<div class="panel login-panel">' +
+      '<div class="login-ico">' + icon('user') + '</div>' +
+      '<h3>' + esc(what) + '</h3>' +
+      '<p class="hint">سجّل دخولك بحساب جوجل (ضغطة واحدة، مفيش باسورد) عشان تقدر تنشر وتعدّل إعلاناتك. التصفح والبحث شغالين من غير تسجيل.</p>' +
+      '<button class="btn primary block" id="loginNow" type="button">تسجيل الدخول بجوجل</button>' +
+      '</div>';
+  }
+
+  async function renderAccount() {
+    if (isGuest()) {
+      app.innerHTML = '<a class="back" href="#/">→ رجوع للسوق</a>' +
+        '<div class="section-head"><h2>حسابي</h2></div>' + loginPrompt('لسه مسجلتش دخول');
+      const b = document.getElementById('loginNow');
+      if (b) b.addEventListener('click', doSignIn);
+      return;
+    }
+    app.innerHTML = '<a class="back" href="#/">→ رجوع للسوق</a>' +
+      '<div class="panel account-head">' +
+        (myPhoto() ? '<img class="avatar lg" src="' + esc(myPhoto()) + '" alt="">' : '<div class="avatar lg">' + esc((myName() || '؟').slice(0, 1)) + '</div>') +
+        '<div><b>' + esc(myName() || 'مستخدم') + '</b><div class="meta">' + esc(ME.email || '') + '</div></div>' +
+      '</div>' +
+      '<div class="section-head" style="margin-top:16px"><h2>إعلاناتي</h2></div>' +
+      '<div id="accountList" class="loading">بنجيب إعلاناتك…</div>' +
+      '<div class="section" style="margin-top:16px"><button class="btn danger block" id="logoutBtn" type="button">خروج من الحساب</button></div>';
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      ME = await window.SouqAuth.signOut();
+      renderAuthBar();
+      toast('خرجت من الحساب');
+      location.hash = '#/';
+      route();
+    });
+    const all = await db.list({});
+    const mine = all.filter((i) => i.owner === 'me');
+    const box = document.getElementById('accountList');
+    if (box) box.outerHTML = mine.length
+      ? '<div class="rows">' + mine.map((i) => rowHTML(i, { owner: true })).join('') + '</div>'
+      : emptyState('box', 'لسه منشرتش حاجة', 'انشر إعلانك الأول.', '#/new', 'انشر إعلان');
+  }
+
   /* ---------- الرئيسية ---------- */
   async function renderHome() {
     app.innerHTML = '<div class="loading">بنجهّز السوق…</div>';
@@ -330,7 +408,7 @@
       (i.desc ? '<div class="panel"><h3>التفاصيل</h3><div class="desc">' + esc(i.desc) + '</div></div>' : '') +
       '<div class="panel">' +
         '<a class="seller" href="#/seller/' + encodeURIComponent(sellerKeyOf(i)) + '">' +
-          '<div class="avatar">' + esc(sellerInitial(i)) + '</div>' +
+          (i.sellerPhoto ? '<img class="avatar" src="' + esc(i.sellerPhoto) + '" alt="">' : '<div class="avatar">' + esc(sellerInitial(i)) + '</div>') +
           '<div><b>' + esc(sellerNameOf(i)) + '</b><div class="meta">' + esc(phone || 'من غير رقم') + ' · شوف إعلاناته ←</div></div>' +
         '</a>' +
         '<div class="hr"></div>' +
@@ -388,12 +466,18 @@
 
   /* ---------- نشر / تعديل ---------- */
   async function renderForm(editId) {
+    if (isGuest()) {
+      app.innerHTML = '<a class="back" href="#/">→ رجوع</a>' + loginPrompt('عشان تنشر إعلان لازم تسجل دخول');
+      const b = document.getElementById('loginNow');
+      if (b) b.addEventListener('click', doSignIn);
+      return;
+    }
     let item = null;
     if (editId) {
       item = await db.get(editId);
       if (!item) { app.innerHTML = emptyState('sad', 'الإعلان مش موجود', '', '#/mine', 'إعلاناتي'); return; }
     }
-    const v = item || { title: '', desc: '', price: '', category: '', city: '', area: '', phone: lastPhone(), whatsapp: true, images: [], sellerName: lastName(), isMerchant: false, storeName: '' };
+    const v = item || { title: '', desc: '', price: '', category: '', city: '', area: '', phone: lastPhone(), whatsapp: true, images: [], sellerName: myName() || lastName(), isMerchant: false, storeName: '', sellerPhoto: myPhoto() };
     let images = (v.images || []).slice();
 
     const catOpts = '<option value="">اختار القسم</option>' + C.categories.map((c) =>
@@ -510,7 +594,7 @@
         price: String(f.get('price') || '').trim() === '' ? null : Number(f.get('price')),
         phone,
         whatsapp: !!f.get('whatsapp'),
-        sellerName, isMerchant, storeName,
+        sellerName, isMerchant, storeName, sellerPhoto: myPhoto(),
         images
       };
       const btn = document.getElementById('saveBtn');
@@ -751,6 +835,7 @@
       if (root === 'edit' && parts[1]) return await renderForm(parts[1]);
       if (root === 'favs') return await renderFavs();
       if (root === 'mine') return await renderMine();
+      if (root === 'account') return await renderAccount();
       if (root === 'cart') return await renderCart();
       if (root === 'stores') return await renderStores();
       if (root === 'seller' && parts[1]) return await renderSeller(decodeURIComponent(parts[1]));
@@ -831,6 +916,9 @@
     document.title = C.appName + ' — ' + C.tagline;
     try { FAVS = await db.favs(); } catch (e) { FAVS = []; }
     loadCart();
+    try { ME = await window.SouqAuth.init(); } catch (e) { ME = null; }
+    renderAuthBar();
+    window.SouqAuth.onChange((u) => { ME = u; renderAuthBar(); });
     await route();
   })();
 })();
