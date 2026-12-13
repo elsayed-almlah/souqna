@@ -1,5 +1,5 @@
 /* سوقنا — service worker: يخزّن ملفات التطبيق عشان يفتح من غير نت */
-const CACHE = 'souqna-v4';
+const CACHE = 'souqna-v5';
 const SHELL = [
   './',
   './index.html',
