@@ -7,6 +7,18 @@
   'use strict';
 
   const LS_LISTINGS = 'souq:listings:v1';
+  const LS_CHATS = 'souq:chats:v1';
+
+  function readChatStore() {
+    try {
+      const v = JSON.parse(localStorage.getItem(LS_CHATS) || 'null');
+      if (v && v.chats && v.msgs) return v;
+    } catch (e) {}
+    return { chats: {}, msgs: {} };
+  }
+  function writeChatStore(v) {
+    try { localStorage.setItem(LS_CHATS, JSON.stringify(v)); } catch (e) {}
+  }
   const LS_FAVS = 'souq:favs:v1';
 
   const uid = () => 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -147,6 +159,37 @@
         try { localStorage.setItem(LS_FAVS, JSON.stringify(list)); } catch (e) {}
         return list;
       },
+      async chatOpen(listing, me) {
+        const store = readChatStore();
+        const id = 'c_' + listing.id + '_local';
+        if (!store.chats[id]) {
+          store.chats[id] = {
+            id: id, listingId: listing.id, listingTitle: listing.title || '',
+            listingOwnerUid: listing.ownerUid || 'other', buyerUid: 'local',
+            buyerName: (me && me.name) || 'أنا', sellerName: listing.sellerName || 'بايع',
+            participants: ['local'], lastText: '', lastAt: Date.now(), lastFromUid: '',
+            unreadBuyer: 0, unreadSeller: 0, createdAt: Date.now()
+          };
+          writeChatStore(store);
+        }
+        return store.chats[id];
+      },
+      async chats() {
+        const store = readChatStore();
+        return Object.keys(store.chats).map((k) => store.chats[k]).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
+      },
+      async chatGet(id) { return readChatStore().chats[id] || null; },
+      async chatMessages(chatId) { return (readChatStore().msgs[chatId] || []).slice(); },
+      async chatSend(chat, text, fromName) {
+        const store = readChatStore();
+        const msg = { fromUid: 'local', fromName: fromName || '', text: String(text).slice(0, 2000), at: Date.now() };
+        store.msgs[chat.id] = (store.msgs[chat.id] || []).concat([msg]);
+        store.chats[chat.id].lastText = msg.text.slice(0, 140);
+        store.chats[chat.id].lastAt = msg.at;
+        writeChatStore(store);
+        return msg;
+      },
+      async chatRead() {},
       async bumpView(id) {
         const all = read();
         const idx = all.findIndex((x) => x.id === id);
@@ -228,8 +271,118 @@
       return res.json();
     }
 
+    /* ---------- الشات الداخلي (Firestore) ---------- */
+    const chatsBase = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) +
+      '/databases/(default)/documents/chats';
+    const runQueryUrl = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) +
+      '/databases/(default)/documents';
+
+    function decPlain(doc) {
+      const f = (doc && doc.fields) || {};
+      const o = {};
+      Object.keys(f).forEach((k) => { o[k] = dec(f[k]); });
+      o.id = String((doc && doc.name) || '').split('/').pop();
+      return o;
+    }
+
+    async function runQuery(parentPath, collectionId, whereField, uid, orderField, dir) {
+      const body = {
+        structuredQuery: {
+          from: [{ collectionId: collectionId }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: whereField },
+              op: 'ARRAY_CONTAINS',
+              value: { stringValue: uid }
+            }
+          },
+          orderBy: [{ field: { fieldPath: orderField }, direction: dir || 'DESCENDING' }],
+          limit: 100
+        }
+      };
+      const url = runQueryUrl + (parentPath ? '/' + parentPath : '') + ':runQuery';
+      const rows = await req(url, { method: 'POST', body: JSON.stringify(body) });
+      return (Array.isArray(rows) ? rows : []).filter((r) => r && r.document).map((r) => decPlain(r.document));
+    }
+
+    async function runMessages(chatId, orderField, dir, limit) {
+      const body = {
+        structuredQuery: {
+          from: [{ collectionId: 'messages' }],
+          orderBy: [{ field: { fieldPath: orderField }, direction: dir }],
+          limit: limit || 100
+        }
+      };
+      const rows = await req(runQueryUrl + '/chats/' + encodeURIComponent(chatId) + ':runQuery',
+        { method: 'POST', body: JSON.stringify(body) });
+      return (Array.isArray(rows) ? rows : []).filter((r) => r && r.document).map((r) => decPlain(r.document));
+    }
+
+    function chatIdFor(listingId, buyerUid) { return 'c_' + listingId + '_' + buyerUid; }
+
     return {
       mode: 'firestore',
+      async chatOpen(listing, me) {
+        const s = await auth();
+        const id = chatIdFor(listing.id, s.uid);
+        try {
+          const doc = await req(chatsBase + '/' + encodeURIComponent(id));
+          return decPlain(doc);
+        } catch (e) {
+          const now = Date.now();
+          const body = {
+            listingId: listing.id,
+            listingTitle: listing.title || '',
+            listingOwnerUid: listing.ownerUid || '',
+            buyerUid: s.uid,
+            buyerName: (me && me.name) || 'مشتري',
+            sellerName: listing.sellerName || 'بايع',
+            participants: [s.uid, listing.ownerUid || ''],
+            lastText: '', lastAt: now, lastFromUid: '',
+            unreadBuyer: 0, unreadSeller: 0,
+            createdAt: now
+          };
+          const doc = await req(chatsBase + '?documentId=' + encodeURIComponent(id),
+            { method: 'POST', body: JSON.stringify({ fields: encFields(body) }) });
+          return decPlain(doc);
+        }
+      },
+      async chats() {
+        const s = await auth();
+        return await runQuery('', 'chats', 'participants', s.uid, 'lastAt', 'DESCENDING');
+      },
+      async chatGet(id) {
+        try { return decPlain(await req(chatsBase + '/' + encodeURIComponent(id))); } catch (e) { return null; }
+      },
+      async chatMessages(chatId) {
+        return await runMessages(chatId, 'at', 'ASCENDING', 100);
+      },
+      async chatSend(chat, text, fromName) {
+        const s = await auth();
+        const isBuyer = s.uid === chat.buyerUid;
+        const msg = { fromUid: s.uid, fromName: fromName || '', text: String(text).slice(0, 2000), at: Date.now() };
+        await req(chatsBase + '/' + encodeURIComponent(chat.id) + '/messages',
+          { method: 'POST', body: JSON.stringify({ fields: encFields(msg) }) });
+        const patch = {
+          lastText: msg.text.slice(0, 140),
+          lastAt: msg.at,
+          lastFromUid: s.uid,
+          unreadBuyer: isBuyer ? (chat.unreadBuyer || 0) : (chat.unreadBuyer || 0) + 1,
+          unreadSeller: isBuyer ? (chat.unreadSeller || 0) + 1 : (chat.unreadSeller || 0)
+        };
+        const mask = Object.keys(patch).map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+        await req(chatsBase + '/' + encodeURIComponent(chat.id) + '?' + mask,
+          { method: 'PATCH', body: JSON.stringify({ fields: encFields(patch) }) });
+        return msg;
+      },
+      async chatRead(chat, isBuyer) {
+        const patch = isBuyer ? { unreadBuyer: 0 } : { unreadSeller: 0 };
+        const mask = Object.keys(patch).map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+        try {
+          await req(chatsBase + '/' + encodeURIComponent(chat.id) + '?' + mask,
+            { method: 'PATCH', body: JSON.stringify({ fields: encFields(patch) }) });
+        } catch (e) {}
+      },
       async me() { return (await auth()).uid; },
       async list(q) {
         const s = await auth();
