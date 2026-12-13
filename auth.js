@@ -50,12 +50,14 @@
     provider.setCustomParameters({ prompt: 'select_account' });
     const cur = m.auth.currentUser;
     try {
+      let res;
       if (cur && cur.isAnonymous) {
         // نربط حساب الزائر بجوجل عشان إعلاناته تفضل معاه
-        await m.authMod.linkWithPopup(cur, provider);
+        res = await m.authMod.linkWithPopup(cur, provider);
       } else {
-        await m.authMod.signInWithPopup(m.auth, provider);
+        res = await m.authMod.signInWithPopup(m.auth, provider);
       }
+      await ensureProfile(m, res);
       return m.auth.currentUser;
     } catch (e) {
       if (e && e.code === 'auth/credential-already-in-use') {
@@ -65,6 +67,21 @@
       }
       throw e;
     }
+  }
+
+  async function ensureProfile(m, res) {
+    const u = m.auth.currentUser;
+    if (!u) return;
+    if (u.displayName && u.photoURL) return;
+    const tr = (res && res._tokenResponse) || {};
+    const prof = (res && res.user) || {};
+    const name = prof.displayName || tr.fullName || tr.displayName || u.displayName || '';
+    const photo = prof.photoURL || tr.photoUrl || u.photoURL || '';
+    if (!name && !photo) return;
+    try {
+      await m.authMod.updateProfile(u, { displayName: name || null, photoURL: photo || null });
+      await u.reload();
+    } catch (e) {}
   }
 
   async function signOutToGuest() {
