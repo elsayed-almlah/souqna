@@ -32,6 +32,10 @@
       createdAt: Number(d.createdAt) || Date.now(),
       updatedAt: Number(d.updatedAt) || Date.now(),
       owner: String(d.owner || 'me'),
+      ownerUid: String(d.ownerUid || ''),
+      sellerName: String(d.sellerName || '').trim(),
+      isMerchant: !!d.isMerchant,
+      storeName: String(d.storeName || '').trim(),
       views: Number(d.views) || 0
     };
   }
@@ -100,7 +104,7 @@
       async create(data) {
         const all = read();
         const item = normalize(Object.assign({}, data, {
-          id: uid(), createdAt: Date.now(), updatedAt: Date.now(), owner: 'me'
+          id: uid(), createdAt: Date.now(), updatedAt: Date.now(), owner: 'me', ownerUid: 'local-me'
         }));
         all.unshift(item);
         write(all);
