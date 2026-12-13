@@ -147,66 +147,11 @@
     const base = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) +
       '/databases/(default)/documents/' + encodeURIComponent(collection);
     const AUTH_KEY = 'souq:auth:v1';
-    let session = null;
-
-    function loadSession() {
-      if (session) return session;
-      try {
-        const raw = localStorage.getItem(AUTH_KEY);
-        session = raw ? JSON.parse(raw) : null;
-      } catch (e) { session = null; }
-      return session;
-    }
-    function saveSession(s) {
-      session = s;
-      try { localStorage.setItem(AUTH_KEY, JSON.stringify(s)); } catch (e) {}
-    }
-
-    async function signUp() {
-      const res = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + encodeURIComponent(apiKey), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ returnSecureToken: true })
-      });
-      if (!res.ok) throw new Error('مش عارف أوصل لقاعدة البيانات. جرّب تاني بعد شوية.');
-      const d = await res.json();
-      const s = {
-        idToken: d.idToken,
-        refreshToken: d.refreshToken,
-        uid: d.localId,
-        exp: Date.now() + (Number(d.expiresIn || 3600) * 1000)
-      };
-      saveSession(s);
-      return s;
-    }
-
-    async function refresh(s) {
-      try {
-        const res = await fetch('https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(apiKey), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(s.refreshToken)
-        });
-        if (!res.ok) return signUp();
-        const d = await res.json();
-        const ns = {
-          idToken: d.id_token,
-          refreshToken: d.refresh_token,
-          uid: d.user_id,
-          exp: Date.now() + (Number(d.expires_in || 3600) * 1000)
-        };
-        saveSession(ns);
-        return ns;
-      } catch (e) {
-        return signUp();
-      }
-    }
 
     async function auth() {
-      const s = loadSession();
-      if (!s || !s.refreshToken) return signUp();
-      if (s.exp - 60000 > Date.now()) return s;
-      return refresh(s);
+      const t = await window.SouqAuth.token();
+      const u = window.SouqAuth.user();
+      return { idToken: t, uid: (u && u.uid) || '' };
     }
 
     function enc(v) {
@@ -251,7 +196,6 @@
       });
       const res = await fetch(url, opts);
       if (res.status === 401 && !retried) {
-        await refresh(s);
         return req(url, opts, true);
       }
       if (!res.ok) {
