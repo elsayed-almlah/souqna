@@ -367,8 +367,8 @@
           lastText: msg.text.slice(0, 140),
           lastAt: msg.at,
           lastFromUid: s.uid,
-          unreadBuyer: isBuyer ? (chat.unreadBuyer || 0) : (chat.unreadBuyer || 0) + 1,
-          unreadSeller: isBuyer ? (chat.unreadSeller || 0) + 1 : (chat.unreadSeller || 0)
+          unreadBuyer: isBuyer ? 0 : (chat.unreadBuyer || 0) + 1,
+          unreadSeller: isBuyer ? (chat.unreadSeller || 0) + 1 : 0
         };
         const mask = Object.keys(patch).map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
         await req(chatsBase + '/' + encodeURIComponent(chat.id) + '?' + mask,
