@@ -1,13 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // مسجل دخول بحساب حقيقي (مش زائر مجهول)
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
     match /listings/{listingId} {
       // أي حد يقرأ الإعلانات (السوق مفتوح للناس)
       allow read: if true;
 
-      // النشر: لازم يكون داخل بتسجيل زائر، والمالك هو نفسه، وبيانات معقولة
-      allow create: if request.auth != null
-        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+      // النشر: لازم يكون داخل بتسجيل جوجل، والمالك هو نفسه، وبيانات معقولة
+      allow create: if signedIn()
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
@@ -15,13 +21,40 @@ service cloud.firestore {
         && request.resource.data.images.size() <= 4;
 
       // التعديل والمسح لصاحب الإعلان بس
-      allow update: if request.auth != null
-        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+      allow update: if signedIn()
         && resource.data.ownerUid == request.auth.uid
         && request.resource.data.ownerUid == request.auth.uid;
-      allow delete: if request.auth != null
-        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+      allow delete: if signedIn()
         && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // ---------- الشات الداخلي ----------
+    match /chats/{chatId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.participants;
+
+      allow create: if signedIn()
+        && request.resource.data.participants.size() == 2
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.listingOwnerUid in request.resource.data.participants
+        && request.resource.data.buyerUid == request.auth.uid;
+
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.participants
+        && request.resource.data.participants == resource.data.participants
+        && request.resource.data.buyerUid == resource.data.buyerUid
+        && request.resource.data.listingOwnerUid == resource.data.listingOwnerUid;
+
+      match /messages/{msgId} {
+        allow read: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+
+        allow create: if signedIn()
+          && request.resource.data.fromUid == request.auth.uid
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000;
+      }
     }
   }
 }
