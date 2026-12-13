@@ -22,6 +22,7 @@
     eye: '<path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
     info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>',
     bell: '<path d="M12 4a5.5 5.5 0 0 0-5.5 5.5c0 4-1.5 5.2-1.5 5.2h14s-1.5-1.2-1.5-5.2A5.5 5.5 0 0 0 12 4z"/><path d="M10.2 18.2a1.9 1.9 0 0 0 3.6 0"/>',
+    chat: '<path d="M20.5 12c0 4-3.8 7.2-8.5 7.2-1 0-2-.2-2.9-.5L4 20.5l1.5-4.1A6.9 6.9 0 0 1 3.5 12C3.5 8 7.3 4.8 12 4.8s8.5 3.2 8.5 7.2z"/>',
     cart: '<circle cx="9.5" cy="19" r="1.6"/><circle cx="17" cy="19" r="1.6"/><path d="M3 4h2.3l2.4 10.3h10.1L20.5 7H6.2"/>',
     box: '<path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
     sad: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 15.7c1-1.3 2.2-1.9 3.5-1.9s2.5.6 3.5 1.9"/><path d="M9 9.6h.01M15 9.6h.01"/>',
@@ -518,10 +519,11 @@
             : '') +
         '</div>' +
       '</div>' +
-      (phone
+      ((phone || i.owner !== 'me')
         ? '<div class="sticky-actions">' +
-            '<a class="btn primary" href="tel:+' + esc(intlPhone(phone)) + '">اتصل</a>' +
-            (i.whatsapp ? '<a class="btn wa" href="' + wa + '" target="_blank" rel="noopener">واتساب</a>' : '') +
+            (i.owner !== 'me' ? '<button class="btn primary" id="msgSeller" type="button">رسالة</button>' : '') +
+            (phone ? '<a class="btn' + (i.owner === 'me' ? ' primary' : '') + '" href="tel:+' + esc(intlPhone(phone)) + '">اتصل</a>' : '') +
+            (phone && i.whatsapp ? '<a class="btn wa" href="' + wa + '" target="_blank" rel="noopener">واتساب</a>' : '') +
           '</div>'
         : '');
 
@@ -538,6 +540,9 @@
       cartBtn.textContent = CART.indexOf(i.id) !== -1 ? 'في السلة ✓' : 'ضيف للسلة';
       cartBtn.classList.toggle('primary', CART.indexOf(i.id) !== -1);
     });
+
+    const msgBtn = document.getElementById('msgSeller');
+    if (msgBtn) msgBtn.addEventListener('click', () => openChatFor(i));
 
     const sh = document.getElementById('shareListing');
     if (sh) sh.addEventListener('click', () => shareListing(i));
@@ -908,9 +913,154 @@
     return on;
   }
 
+  /* ---------- الرسايل (شات داخلي) ---------- */
+  let chatTimer = null;
+
+  function stopChatPolling() {
+    if (chatTimer) { clearInterval(chatTimer); chatTimer = null; }
+  }
+
+  function otherSide(chat) {
+    const mine = (ME && ME.uid) || '';
+    const isBuyer = mine === chat.buyerUid;
+    return {
+      isBuyer: isBuyer,
+      name: isBuyer ? (chat.sellerName || 'بايع') : (chat.buyerName || 'مشتري'),
+      unread: isBuyer ? (chat.unreadBuyer || 0) : (chat.unreadSeller || 0)
+    };
+  }
+
+  async function refreshChatBadge() {
+    const b = document.getElementById('chatBadge');
+    if (!b) return;
+    if (isGuest()) { b.style.display = 'none'; return; }
+    try {
+      const list = await db.chats();
+      let n = 0;
+      list.forEach((c) => { n += otherSide(c).unread || 0; });
+      b.textContent = n > 9 ? '9+' : String(n);
+      b.style.display = n ? 'inline-flex' : 'none';
+    } catch (e) { b.style.display = 'none'; }
+  }
+
+  function guestChatState() {
+    app.innerHTML = '<div class="empty-state"><div class="big">' + icon('chat') + '</div>' +
+      '<h3>الرسايل للمسجلين</h3><p>سجل دخول بحساب جوجل عشان تراسل البايعين وتستقبل ردودهم.</p>' +
+      '<button class="btn primary" id="chatSignIn" type="button">سجل دخول</button></div>';
+    const b = document.getElementById('chatSignIn');
+    if (b) b.onclick = () => doSignIn();
+  }
+
+  async function openChatFor(listing) {
+    if (isGuest()) { toast('سجل دخول الأول عشان تراسل البايع'); doSignIn(); return; }
+    try {
+      const chat = await db.chatOpen(listing, { name: myName() || 'مشتري' });
+      location.hash = '#/chat/' + encodeURIComponent(chat.id);
+    } catch (e) {
+      toast(e && e.message ? e.message : 'مش عارف أفتح المحادثة');
+    }
+  }
+
+  async function renderChats() {
+    stopChatPolling();
+    if (isGuest()) { guestChatState(); return; }
+    app.innerHTML = '<div class="loading">بنجيب الرسايل…</div>';
+    let list = [];
+    try { list = await db.chats(); } catch (e) { list = []; }
+    if (!list.length) {
+      app.innerHTML = emptyState('chat', 'مفيش رسايل لسه', 'لما تراسل بايع أو حد يراسلك، المحادثة هتظهر هنا.', '#/search', 'دوّر على إعلان');
+      return;
+    }
+    app.innerHTML = '<div class="section">' +
+      '<div class="section-head"><h2>رسايلي</h2></div>' +
+      '<div class="saved-list">' + list.map((c) => {
+        const o = otherSide(c);
+        return '<a class="chat-row" href="#/chat/' + encodeURIComponent(c.id) + '">' +
+          '<div class="avatar">' + esc((o.name || '؟').trim().slice(0, 1)) + '</div>' +
+          '<div class="chat-mid"><b>' + esc(o.name) + '</b>' +
+          '<span class="chat-sub">' + esc(c.listingTitle || '') + '</span>' +
+          '<span class="chat-last">' + esc(c.lastText || 'ابدأ الكلام') + '</span></div>' +
+          '<div class="chat-side">' + (o.unread ? '<span class="badge">' + (o.unread > 9 ? '9+' : o.unread) + '</span>' : '') +
+          '<small>' + esc(timeAgo(c.lastAt)) + '</small></div></a>';
+      }).join('') + '</div></div>';
+    refreshChatBadge();
+  }
+
+  async function renderChat(id) {
+    stopChatPolling();
+    if (isGuest()) { guestChatState(); return; }
+    app.innerHTML = '<div class="loading">بنجهّز المحادثة…</div>';
+    const chat = await db.chatGet(id);
+    if (!chat) { app.innerHTML = emptyState('sad', 'المحادثة مش موجودة', 'يمكن اتمسحت.', '#/chats', 'ارجع للرسايل'); return; }
+    const o = otherSide(chat);
+    const link = location.href.split('#')[0] + '#/listing/' + chat.listingId;
+
+    app.innerHTML =
+      '<div class="chat-head">' +
+        '<a class="chat-back" href="#/chats">›</a>' +
+        '<div><b>' + esc(o.name) + '</b><small>' + esc(chat.listingTitle || '') + '</small></div>' +
+      '</div>' +
+      '<div class="chat-listing"><a href="#/listing/' + esc(chat.listingId) + '">' + icon('box', 'ico-sm') + esc(chat.listingTitle || 'الإعلان') + '</a></div>' +
+      '<div class="chat-body" id="chatBody"><div class="loading">…</div></div>' +
+      '<div class="quick-row">' +
+        ['آخر سعر؟', 'متاح لسه؟', 'فين المكان؟'].map((t) => '<button class="pill quick" type="button" data-quick="' + esc(t) + '">' + esc(t) + '</button>').join('') +
+      '</div>' +
+      '<form class="chat-form" id="chatForm">' +
+        '<input id="chatInput" class="input" type="text" placeholder="اكتب رسالتك…" autocomplete="off">' +
+        '<button class="btn primary" type="submit">ابعت</button>' +
+      '</form>';
+
+    let lastCount = -1;
+    async function paint(first) {
+      let msgs = [];
+      try { msgs = await db.chatMessages(chat.id); } catch (e) { msgs = []; }
+      const body = document.getElementById('chatBody');
+      if (!body) return;
+      if (msgs.length === lastCount && !first) return;
+      lastCount = msgs.length;
+      const mine = (ME && ME.uid) || '';
+      body.innerHTML = msgs.length
+        ? msgs.map((m) => '<div class="bubble ' + (m.fromUid === mine ? 'mine' : 'theirs') + '">' +
+            '<div>' + esc(m.text) + '</div><small>' + esc(timeAgo(m.at)) + '</small></div>').join('')
+        : '<div class="chat-empty">لسه مفيش رسايل — ابدأ بالكلام.</div>';
+      body.scrollTop = body.scrollHeight;
+      const input = document.getElementById('chatInput');
+      if (input && !input.value.trim() && !msgs.length) {
+        input.value = 'مرحبًا، بخصوص إعلانك «' + (chat.listingTitle || '') + '» على ' + C.appName + ':\n' + link;
+      }
+    }
+    await paint(true);
+    await db.chatRead(chat, o.isBuyer);
+    refreshChatBadge();
+
+    chatTimer = setInterval(() => { paint(false); }, 7000);
+
+    const quick = document.querySelector('.quick-row');
+    if (quick) quick.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-quick]');
+      if (!b) return;
+      const input = document.getElementById('chatInput');
+      input.value = b.dataset.quick;
+      input.focus();
+    });
+    const form = document.getElementById('chatForm');
+    if (form) form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      try {
+        await db.chatSend(chat, text, myName() || '');
+        lastCount = -1;
+        await paint(true);
+      } catch (err) { toast(err && err.message ? err.message : 'الرسالة مابعتتش'); }
+    });
+  }
+
   /* ---------- التوجيه ---------- */
   function setActiveTab(root) {
-    const map = { '': 'home', search: 'search', new: 'new', favs: 'favs', mine: 'mine', listing: 'home', edit: 'mine' };
+    const map = { '': 'home', search: 'search', new: 'new', favs: 'favs', mine: 'mine', listing: 'home', edit: 'mine', chats: 'chats', chat: 'chats' };
     const active = map[root] || 'home';
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === active));
   }
@@ -921,6 +1071,7 @@
     const parts = path.split('/').filter(Boolean);
     const params = new URLSearchParams(qs || '');
     const root = parts[0] || '';
+    stopChatPolling();
     setActiveTab(root);
     document.body.classList.toggle('no-tabbar', root === 'listing' || root === 'new' || root === 'edit');
     window.scrollTo(0, 0);
@@ -934,6 +1085,8 @@
       if (root === 'mine') return await renderMine();
       if (root === 'account') return await renderAccount();
       if (root === 'cart') return await renderCart();
+      if (root === 'chats') return await renderChats();
+      if (root === 'chat' && parts[1]) return await renderChat(decodeURIComponent(parts[1]));
       if (root === 'stores') return await renderStores();
       if (root === 'seller' && parts[1]) return await renderSeller(decodeURIComponent(parts[1]));
       location.hash = '#/';
@@ -1028,5 +1181,7 @@
     renderAuthBar();
     window.SouqAuth.onChange((u) => { ME = u; renderAuthBar(); });
     await route();
+    refreshChatBadge();
+    setInterval(refreshChatBadge, 45000);
   })();
 })();
