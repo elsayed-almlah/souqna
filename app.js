@@ -21,6 +21,7 @@
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     eye: '<path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
     info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>',
+    bell: '<path d="M12 4a5.5 5.5 0 0 0-5.5 5.5c0 4-1.5 5.2-1.5 5.2h14s-1.5-1.2-1.5-5.2A5.5 5.5 0 0 0 12 4z"/><path d="M10.2 18.2a1.9 1.9 0 0 0 3.6 0"/>',
     cart: '<circle cx="9.5" cy="19" r="1.6"/><circle cx="17" cy="19" r="1.6"/><path d="M3 4h2.3l2.4 10.3h10.1L20.5 7H6.2"/>',
     box: '<path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
     sad: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 15.7c1-1.3 2.2-1.9 3.5-1.9s2.5.6 3.5 1.9"/><path d="M9 9.6h.01M15 9.6h.01"/>',
@@ -95,6 +96,33 @@
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  }
+
+  /* ---------- عمليات البحث المحفوظة (محلي على التليفون) ---------- */
+  function loadSearches() {
+    try { return JSON.parse(localStorage.getItem('souqna_searches') || '[]'); } catch (e) { return []; }
+  }
+  function saveSearches(list) {
+    try { localStorage.setItem('souqna_searches', JSON.stringify(list.slice(0, 12))); } catch (e) {}
+  }
+  function searchLabel(o) {
+    const bits = [];
+    if (o.q) bits.push('«' + o.q + '»');
+    if (o.cat) bits.push(catOf(o.cat).name);
+    if (o.city) bits.push(o.city);
+    if (o.min) bits.push('من ' + o.min);
+    if (o.max) bits.push('لحد ' + o.max);
+    return bits.length ? bits.join(' · ') : 'كل الإعلانات';
+  }
+  function savedSearchesSection() {
+    const list = loadSearches();
+    if (!list.length) return '';
+    return '<div class="section">' +
+      '<div class="section-head"><h2>عمليات البحث المحفوظة</h2><button class="link-btn" type="button" data-clear-searches>امسح الكل</button></div>' +
+      '<div class="saved-list">' + list.map((x) =>
+        '<a class="saved-search" href="' + esc(x.hash) + '">' + icon('bell', 'ico-sm') +
+        '<span>' + esc(x.label) + '</span><b>›</b></a>').join('') +
+      '</div></div>';
   }
 
   function noteLocal() {
@@ -299,6 +327,7 @@
         '<div class="section-head"><h2>الأقسام</h2><a href="#/search">كل الأقسام</a></div>' +
         '<div class="cats">' + cats + '</div>' +
       '</div>' +
+      savedSearchesSection() +
       storesSection(latest) +
       '<div class="section">' +
         '<div class="section-head"><h2>أحدث الإعلانات</h2>' + (latest.length > 8 ? '<a href="#/search">شوف الكل</a>' : '') + '</div>' +
@@ -327,10 +356,19 @@
     app.innerHTML = '<div class="loading">بندوّر…</div>';
     const items = await db.list({ q, category: cat, city, minPrice: min, maxPrice: max, sort });
 
+    /* عدّادات الفلاتر: بنحسبها من كل الإعلانات المتاحة */
+    const all = await db.list({});
+    const catCount = {}, cityCount = {};
+    all.forEach((i) => {
+      catCount[i.category] = (catCount[i.category] || 0) + 1;
+      if (i.city) cityCount[i.city] = (cityCount[i.city] || 0) + 1;
+    });
+    const n = (k) => (k ? ' (' + k + ')' : '');
+
     const catOpts = '<option value="">كل الأقسام</option>' + C.categories.map((c) =>
-      '<option value="' + c.id + '"' + (cat === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
+      '<option value="' + c.id + '"' + (cat === c.id ? ' selected' : '') + '>' + esc(c.name) + n(catCount[c.id]) + '</option>').join('');
     const cityOpts = '<option value="">كل المحافظات</option>' + C.cities.map((c) =>
-      '<option value="' + esc(c) + '"' + (city === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
+      '<option value="' + esc(c) + '"' + (city === c ? ' selected' : '') + '>' + esc(c) + n(cityCount[c]) + '</option>').join('');
     const sortPill = (id, label) =>
       '<a class="pill' + (sort === id ? ' on' : '') + '" href="' + buildSearchUrl({ cat, q, city, min, max, sort: id }) + '">' + label + '</a>';
 
@@ -353,8 +391,15 @@
       '<div class="section">' +
         '<div class="pill-row">' + sortPill('new', 'الأحدث') + sortPill('cheap', 'الأرخص') + sortPill('expensive', 'الأغلى') + '</div>' +
       '</div>' +
+      '<nav class="crumbs" aria-label="مسار التنقل">' +
+        '<a href="#/">الرئيسية</a><span>/</span><a href="#/search">كل الإعلانات</a>' +
+        (cat ? '<span>/</span><a href="#/search?cat=' + encodeURIComponent(cat) + '">' + esc(catOf(cat).name) + '</a>' : '') +
+      '</nav>' +
       '<div class="section">' +
-        '<div class="section-head"><h2>' + items.length + ' إعلان</h2>' + (cat ? '<span class="chip">' + esc(catOf(cat).name) + '</span>' : '') + '</div>' +
+        '<div class="section-head"><h2>' + items.length + ' إعلان' + (q ? ' عن «' + esc(q) + '»' : '') + '</h2>' +
+          '<button class="save-search' + (isSavedSearch() ? ' on' : '') + '" id="saveSearch" type="button">' +
+          icon('bell', 'ico-sm') + (isSavedSearch() ? 'محفوظ' : 'حفظ البحث') + '</button>' +
+        '</div>' +
         (items.length
           ? '<div class="rows">' + items.map((i) => rowHTML(i)).join('') + '</div>'
           : emptyState('search', 'مفيش نتايج', 'جرّب كلمة تانية أو شيل الفلاتر.', '#/new', 'انشر إعلان أنت')) +
@@ -369,6 +414,31 @@
         min: f.get('min') || '', max: f.get('max') || '', sort
       });
     });
+
+    const saveBtn = document.getElementById('saveSearch');
+    if (saveBtn) saveBtn.addEventListener('click', () => {
+      const hash = location.hash || '#/search';
+      const list = loadSearches();
+      const at = list.findIndex((x) => x.hash === hash);
+      if (at !== -1) {
+        list.splice(at, 1);
+        saveSearches(list);
+        saveBtn.classList.remove('on');
+        saveBtn.innerHTML = icon('bell', 'ico-sm') + 'حفظ البحث';
+        toast('اتشال من المحفوظ');
+        return;
+      }
+      list.unshift({ hash, label: searchLabel({ q, cat, city, min, max }) });
+      saveSearches(list);
+      saveBtn.classList.add('on');
+      saveBtn.innerHTML = icon('bell', 'ico-sm') + 'محفوظ';
+      toast('البحث اتحفظ على تليفونك');
+    });
+  }
+
+  function isSavedSearch() {
+    const hash = location.hash || '#/search';
+    return loadSearches().some((x) => x.hash === hash);
   }
 
   function buildSearchUrl(o) {
@@ -885,6 +955,14 @@
       toggleCart(addcart.dataset.cart);
       return;
     }
+    const clr = e.target.closest('[data-clear-searches]');
+    if (clr) {
+      e.preventDefault();
+      saveSearches([]);
+      toast('المحفوظ اتمسح');
+      route();
+      return;
+    }
     const del = e.target.closest('[data-del]');
     if (del) {
       e.preventDefault();
@@ -896,6 +974,9 @@
   });
 
   window.addEventListener('hashchange', route);
+
+  const newBtnTop = document.getElementById('newBtn');
+  if (newBtnTop) newBtnTop.addEventListener('click', () => { location.hash = '#/new'; });
 
   const cartBtnTop = document.getElementById('cartBtn');
   if (cartBtnTop) cartBtnTop.addEventListener('click', () => { location.hash = '#/cart'; });
