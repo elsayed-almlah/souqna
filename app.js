@@ -310,10 +310,21 @@
   /* ---------- الرئيسية ---------- */
   async function renderHome() {
     app.innerHTML = '<div class="loading">بنجهّز السوق…</div>';
-    const latest = await db.list({ limit: 40 });
-    const cats = C.categories.map((c) =>
-      '<a class="cat" href="#/search?cat=' + c.id + '"><span class="cat-ico">' + icon(c.id) + '</span><span class="name">' + esc(c.name) + '</span></a>'
-    ).join('');
+    const all = await db.list({});
+    const latest = all.slice(0, 40);
+    /* أقل سعر في كل قسم — فكرة «من X ج.م» من المشرفي */
+    const catMin = {};
+    all.forEach((i) => {
+      const v = Number(i.price);
+      if (!v || !isFinite(v)) return;
+      if (!catMin[i.category] || v < catMin[i.category]) catMin[i.category] = v;
+    });
+    const cats = C.categories.map((c) => {
+      const m = catMin[c.id];
+      return '<a class="cat" href="#/search?cat=' + c.id + '"><span class="cat-ico">' + icon(c.id) + '</span>' +
+        '<span class="name">' + esc(c.name) + '</span>' +
+        (m ? '<span class="from">من ' + esc(money(m)) + '</span>' : '') + '</a>';
+    }).join('');
 
     app.innerHTML =
       '<div class="section">' +
@@ -352,9 +363,12 @@
     const min = params.get('min') || '';
     const max = params.get('max') || '';
     const sort = params.get('sort') || 'new';
+    const photos = params.get('photos') === '1';
 
     app.innerHTML = '<div class="loading">بندوّر…</div>';
-    const items = await db.list({ q, category: cat, city, minPrice: min, maxPrice: max, sort });
+    const found = await db.list({ q, category: cat, city, minPrice: min, maxPrice: max, sort });
+    /* فلتر «إعلانات بالصور فقط» (فكرة من سمسار مصر) */
+    const items = photos ? found.filter((i) => i.images && i.images.length) : found;
 
     /* عدّادات الفلاتر: بنحسبها من كل الإعلانات المتاحة */
     const all = await db.list({});
@@ -370,7 +384,7 @@
     const cityOpts = '<option value="">كل المحافظات</option>' + C.cities.map((c) =>
       '<option value="' + esc(c) + '"' + (city === c ? ' selected' : '') + '>' + esc(c) + n(cityCount[c]) + '</option>').join('');
     const sortPill = (id, label) =>
-      '<a class="pill' + (sort === id ? ' on' : '') + '" href="' + buildSearchUrl({ cat, q, city, min, max, sort: id }) + '">' + label + '</a>';
+      '<a class="pill' + (sort === id ? ' on' : '') + '" href="' + buildSearchUrl({ cat, q, city, min, max, photos, sort: id }) + '">' + label + '</a>';
 
     app.innerHTML =
       '<div class="section">' +
@@ -385,6 +399,8 @@
             '<div class="field-box"><label>أقل سعر</label><input class="input" name="min" type="number" inputmode="numeric" value="' + esc(min) + '" placeholder="من"></div>' +
             '<div class="field-box"><label>أعلى سعر</label><input class="input" name="max" type="number" inputmode="numeric" value="' + esc(max) + '" placeholder="لحد"></div>' +
           '</div>' +
+          '<label class="check-row"><input type="checkbox" name="photos" value="1"' + (photos ? ' checked' : '') + '>' +
+            '<span>إعلانات بالصور فقط</span></label>' +
           '<button class="btn primary block" type="submit">دوّر</button>' +
         '</form>' +
       '</div>' +
@@ -411,7 +427,8 @@
       const f = new FormData(form);
       location.hash = buildSearchUrl({
         q: f.get('q') || '', cat: f.get('cat') || '', city: f.get('city') || '',
-        min: f.get('min') || '', max: f.get('max') || '', sort
+        min: f.get('min') || '', max: f.get('max') || '',
+        photos: f.get('photos') ? '1' : '', sort
       });
     });
 
@@ -448,6 +465,7 @@
     if (o.city) p.set('city', o.city);
     if (o.min) p.set('min', o.min);
     if (o.max) p.set('max', o.max);
+    if (o.photos) p.set('photos', '1');
     if (o.sort && o.sort !== 'new') p.set('sort', o.sort);
     const s = p.toString();
     return '#/search' + (s ? '?' + s : '');
